@@ -23,7 +23,7 @@
             @mute-track="handleMuteTrack" @color-change="updateColor" />
         <div class="controls">
             <div class="instrument-selector">
-                <label for="instrument-select">Select Instrument: </label>
+                <label for="instrument-select">Instrument: </label>
                 <select id="instrument-select" v-model="selectedInstrument" @change="changeInstrument(false)">
                     <option v-for="(instrument, index) in instruments" :key="index" :value="instrument">
                         {{ instrument.name }}
@@ -34,20 +34,8 @@
                 <label for="tempo-select">Tempo: </label>
                 <input type="number" id="tempo-select" v-model.number="tempo" min="40" max="240">
             </div>
-            <button class="track-splitter" @click="trackify">Auto-Split Track</button>
-            <label style="padding: 0 10px;">
-                <input type="checkbox" v-model="preserveHighNotes" />
-                Favor High Notes
-            </label>
-            <!--<button class="MML-converter" @click="genTokensOutright" style="margin-left: 10px;">Gen MML</button>-->
-            <button @click="undo" :disabled="!canUndo" style="margin-left: 10px;">Undo</button>
-            <button @click="redo" :disabled="!canRedo">Redo</button>
-            <button @click="parseMMLFromClipboard" style="margin-left: 10px;">Import MML From Clipboard</button>
-            <button @click="importMidi" style="margin-left: 10px;">Import MIDI</button>
-            <button @click="exportMidi" style="margin-left: 10px;">Export MIDI (WIP)</button>
-            <input type="file" id="hiddenFileInput" style="display: none" accept=".mid,.midi" />
             <div class="grid-division-selector">
-                <label for="grid-select" style="padding-left: 10px">Grid Spacing: </label>
+                <label for="grid-select">Grid: </label>
                 <select id="grid-select" v-model="gridWidth">
                     <option
                         v-for="(value) in [{ displayName: '16ths', width: 256 / 16 }, { displayName: '12ths', width: 256 / 12 }]"
@@ -56,7 +44,39 @@
                     </option>
                 </select>
             </div>
-            <label style="padding: 10px;"> {{ 'Current Note Volume: ' + currentNoteVolume }} </label>
+            <label class="note-volume">Volume: {{ currentNoteVolume }}</label>
+            <div class="split-group">
+                <button class="track-splitter" @click="trackify">Auto-Split</button>
+                <label title="Favor high notes when auto-splitting"><input type="checkbox"
+                        v-model="preserveHighNotes" /> High notes</label>
+            </div>
+            <button @click="undo" :disabled="!canUndo">Undo</button>
+            <button @click="redo" :disabled="!canRedo">Redo</button>
+
+            <details class="menu">
+                <summary>File</summary>
+                <div class="menu-items">
+                    <button @click="parseMMLFromClipboard(); closeMenus()">Import MML From Clipboard</button>
+                    <button @click="importMidi(); closeMenus()">Import MIDI</button>
+                    <button @click="exportMidi(); closeMenus()">Export MIDI (WIP)</button>
+                </div>
+            </details>
+
+            <details class="menu">
+                <summary :class="{ 'menu-on': keyboardMode || midiEnabled }">{{ liveLabel }}</summary>
+                <div class="menu-items">
+                    <label><input type="checkbox" :checked="keyboardMode" @change="toggleKeyboardMode" /> Computer
+                        keyboard piano</label>
+                    <div v-if="keyboardMode" class="menu-note">
+                        Octave {{ keyboardOctave }} (Z = C{{ keyboardOctave }}). Tap Shift for up, Ctrl for down.
+                    </div>
+                    <button v-if="midiSupported" @click="enableMidi">{{ midiEnabled ? 'Disable MIDI input' : 'Enable MIDI input' }}</button>
+                    <div v-if="midiEnabled" class="menu-note">{{ midiDevices.length ? midiDevices.join(', ') : 'No MIDI device found' }}</div>
+                    <div v-else-if="!midiSupported" class="menu-note">MIDI input isn't supported in this browser.</div>
+                </div>
+            </details>
+
+            <input type="file" id="hiddenFileInput" style="display: none" accept=".mid,.midi" />
         </div>
         <div class="piano-roll" ref="pianoRoll">
             <div class="piano-keys">
@@ -70,10 +90,9 @@
                             @mouseup="endNote(0, note, octave)" @mouseleave="mouseLeaveNote(0, note, octave)" :style="{
                                 zIndex: note.isBlack ? 1 : 0,
                                 background: activePitches.has(note.index + 12 * (octave + 1))
-                                    ? `linear-gradient(${activePitches.get(note.index + 12 * (octave + 1))}, ${activePitches.get(note.index + 12 * (octave + 1))}), ${
-                                        note.index + 12 * octave < instrKeyMin || note.index + 12 * octave > instrKeyMax
-                                            ? '#d44'
-                                            : (note.isBlack ? '#000' : '#fff')
+                                    ? `linear-gradient(${activePitches.get(note.index + 12 * (octave + 1))}, ${activePitches.get(note.index + 12 * (octave + 1))}), ${note.index + 12 * octave < instrKeyMin || note.index + 12 * octave > instrKeyMax
+                                        ? '#d44'
+                                        : (note.isBlack ? '#000' : '#fff')
                                     }`
                                     : note.index + 12 * octave < instrKeyMin || note.index + 12 * octave > instrKeyMax
                                         ? '#d44'
@@ -125,8 +144,7 @@
                             left: '0px',
                             transform: `translateX(${scrollX}px)`,
                             pointerEvents: 'none'
-                        }"
-                    />
+                        }" />
 
                     <div v-if="isSelecting" class="selection-rect" :style="rectangleStyle"></div>
                 </div>
@@ -147,6 +165,7 @@ import TempoMarker from './TempoMarker.vue';
 import ExportMenu from './ExportMenu.vue';
 import { optimDijkstra, getOptimalNoteLengths, tokenizeMML, getEnharmonicEquivalent } from '@/mml/optimizer.js';
 import { createHistory, describeChange } from '@/history.js';
+import { createLiveInput, connectMidiInputs, velocityToVolume } from '@/liveInput.js';
 
 export default {
     name: 'PianoRoll',
@@ -206,7 +225,7 @@ export default {
         ]);
 
 
-        let currentNoteLength = ref((960*4));
+        let currentNoteLength = ref((960 * 4));
         let currentNoteVolume = ref(8);
         const gridWidth = ref(256 / 16); // This makes the base size an x-th note
         const gridHeight = 24;
@@ -342,7 +361,7 @@ export default {
                 || volumeChangingNotes.value.length > 0 || isSelecting.value;
         }
 
-        const programName = p => instruments.value.find(i => i.program === p )?.name ?? `program ${p}`;
+        const programName = p => instruments.value.find(i => i.program === p)?.name ?? `program ${p}`;
 
         function undo() {
             if (editInProgress()) return;
@@ -573,6 +592,15 @@ export default {
                 overlayCtx.fillRect(0, note.top, screenRight, gridHeight);
             }
 
+            for (const [pitch, color] of liveRows) {
+                if (pitch < 12 || pitch > 119) continue;
+                const top = (119 - pitch) * gridHeight;
+                if (usedTops.has(top)) continue;
+                usedTops.add(top);
+                overlayCtx.fillStyle = hexToRgba(color, 0.2);
+                overlayCtx.fillRect(0, top, screenRight, gridHeight);
+            }
+
         }
 
         function truncateTextToWidth(ctx, text, maxWidth) {
@@ -718,6 +746,14 @@ export default {
                     updateRuler();
                 }
 
+                document.addEventListener('keydown', onLiveKeyDown);
+                document.addEventListener('keyup', onLiveKeyUp);
+                document.addEventListener('mousedown', live.cancelTap);
+                window.addEventListener('wheel', live.cancelTap, { passive: true });
+                window.addEventListener('blur', onLiveBlur);
+                document.addEventListener('visibilitychange', onLiveVisibility);
+                document.addEventListener('mousedown', onMenuOutsideClick);
+
                 document.addEventListener('keydown', handleKeyPress);
                 window.addEventListener('beforeunload', handleBeforeUnload);
                 // Setting up audio context
@@ -749,6 +785,17 @@ export default {
 
         onBeforeUnmount(() => {
             window.removeEventListener('beforeunload', handleBeforeUnload);
+
+            document.removeEventListener('keydown', onLiveKeyDown);
+            document.removeEventListener('keyup', onLiveKeyUp);
+            document.removeEventListener('mousedown', live.cancelTap);
+            window.removeEventListener('wheel', live.cancelTap);
+            window.removeEventListener('blur', onLiveBlur);
+            document.removeEventListener('visibilitychange', onLiveVisibility);
+            document.removeEventListener('keydown', handleKeyPress);
+            document.removeEventListener('mousedown', onMenuOutsideClick);
+            midiConnection?.close();
+            live.releaseAll();
         });
 
         const handleRulerClick = (event) => {
@@ -829,7 +876,7 @@ export default {
             tempoMarkers.value.sort((a, b) => { return a.left - b.left });
             const audibleNotes = notesInGrid.value.filter(n => !n.muted);
             notesByStart = [...audibleNotes].sort((a, b) => a.left - b.left);
-            notesByEnd   = [...audibleNotes].sort((a, b) => (a.left + a.width) - (b.left + b.width));
+            notesByEnd = [...audibleNotes].sort((a, b) => (a.left + a.width) - (b.left + b.width));
             doMarkerAnim();
         }
 
@@ -845,7 +892,7 @@ export default {
                 startIndex++;
                 changed = true;
             }
-            
+
             while (endIndex < notesByEnd.length && (notesByEnd[endIndex].left + notesByEnd[endIndex].width) < marker) {
                 activeNotes.delete(notesByEnd[endIndex]);
                 activePitches.value.delete(notesByEnd[endIndex].pitch);
@@ -938,6 +985,46 @@ export default {
                 }
 
             }
+        }
+
+        function onLiveKeyDown(event) {
+            if (live.keyDown(event)) {
+                event.preventDefault();
+                event.stopImmediatePropagation();
+            }
+        }
+
+        function onLiveKeyUp(event) { live.keyUp(event); }
+        const onLiveBlur = () => live.blur();
+        const onLiveVisibility = () => { if (document.hidden) live.blur(); };
+
+        const toggleKeyboardMode = () => {
+            keyboardMode.value = !keyboardMode.value;
+            live.setEnabled(keyboardMode.value);
+            if (keyboardMode.value) {
+                document.activeElement?.blur?.();
+                showSuccessMessage('Keyboard piano on. Tap Shift for a higher octave, Ctrl for a lower one.', 3000);
+            }
+        };
+
+        const enableMidi = async () => {
+            context.value?.resume();
+            if (midiEnabled.value) {
+                midiConnection?.close();
+                midiConnection = null;
+                midiEnabled.value = false;
+                midiDevices.value = [];
+                return;
+            }
+            midiConnection = await connectMidiInputs(live, {
+                onDevices: (names) => {
+                    midiDevices.value = names;
+                    if (names.length === 0) showFailureMessage('No MIDI input device found', 2500);
+                    else showSuccessMessage(`MIDI input: ${names.join(', ')}`, 2000);
+                },
+                onError: (kind) => showFailureMessage(kind === 'unsupported' ? 'This browser does not support MIDI input' : 'MIDI access was blocked', 3000)
+            });
+            midiEnabled.value = midiConnection !== null;
         }
 
         function handleKeyPress(event) {
@@ -1037,7 +1124,7 @@ export default {
                     }
                     for (const note of selectedNotes.value) {
                         note.left = Math.round((note.left - gridWidth.value / movementValue) * 1000) / 1000;
-                        note.start = Math.round(note.left / (256) * (960*4));
+                        note.start = Math.round(note.left / (256) * (960 * 4));
                         note.end = Math.round(note.start + note.length);
                     }
                     scheduleCommit();
@@ -1050,7 +1137,7 @@ export default {
                     let movementValue = event.ctrlKey ? 1 : 4;
                     for (const note of selectedNotes.value) {
                         note.left = Math.round((note.left + gridWidth.value / movementValue) * 1000) / 1000;
-                        note.start = Math.round(note.left / (256) * (960*4));
+                        note.start = Math.round(note.left / (256) * (960 * 4));
                         note.end = Math.round(note.start + note.length);
                     }
                     scheduleCommit();
@@ -1106,8 +1193,8 @@ export default {
                         length: note.length,
                         highlighted: true,
                         color: trackColor,
-                        start: Math.round(newLeft / (256) * (960*4)),
-                        end: Math.round(Math.round(newLeft / (256) * (960*4)) + note.length),
+                        start: Math.round(newLeft / (256) * (960 * 4)),
+                        end: Math.round(Math.round(newLeft / (256) * (960 * 4)) + note.length),
                         volume: note.volume,
                         muted: false,
                         track: track
@@ -1158,77 +1245,77 @@ export default {
             synth.value.programChange(0, selectedInstrument.value.program);
         }
 
-        async function getMidiBlob(name="MySong", startPosition=0, forPlayback=false) {
+        async function getMidiBlob(name = "MySong", startPosition = 0, forPlayback = false) {
             const tempMidiBuilder = new MIDIBuilder(name, 480, tempo.value);
             await context.value.resume();
-                if (!synth.value) return;
+            if (!synth.value) return;
 
-                let notesAdded = 0;
+            let notesAdded = 0;
 
-                let audibleTracks = [];
+            let audibleTracks = [];
 
-                for (const track of tracks.value) {
-                    if (!track.isMuted) {
-                        audibleTracks.push(track);
-                        tempMidiBuilder.addNewTrack(track.name);
-                    }
+            for (const track of tracks.value) {
+                if (!track.isMuted) {
+                    audibleTracks.push(track);
+                    tempMidiBuilder.addNewTrack(track.name);
                 }
+            }
 
-                // Setting the instruments per track.
-                audibleTracks.forEach((track, idx) => {
-                    let index = idx + 1;
-                    const channel = (idx >= 9 ? idx + 1 : idx);
-                    tempMidiBuilder.addEvent(0, index, 0xC0 | channel , [track.instrument.program]);
-                });
+            // Setting the instruments per track.
+            audibleTracks.forEach((track, idx) => {
+                let index = idx + 1;
+                const channel = (idx >= 9 ? idx + 1 : idx);
+                tempMidiBuilder.addEvent(0, index, 0xC0 | channel, [track.instrument.program]);
+            });
 
+            const markerTime = startPosition / 16 * 120;
+
+            const sortedNotes = [...notesInGrid.value].sort((a, b) => a.start - b.start);
+
+            sortedNotes.forEach(note => {
+                if (note.muted) return;
+                if (note.left + note.width < startPosition) return; // simplified visibility check
+
+                const containingTrack = note.track;
+                const rawIndex = audibleTracks.indexOf(containingTrack);
+                if (rawIndex === -1) return; // note's track is muted or unregistered — skip
+
+                const trackIndex = rawIndex + 1;
+                const channel = (rawIndex >= 9 ? rawIndex + 1 : rawIndex);
+                const pitch = note.pitch;
+
+                const noteStartTime = note.start / (960 / 4) * 120;
+                const noteDuration = note.length / (960 / 4) * 120;
+                const startTime = Math.max(noteStartTime, markerTime) - markerTime;
+                const duration = Math.min(noteDuration, noteStartTime + noteDuration - markerTime);
+                const volume = Math.max(0, Math.min(127, (note.volume + 1) * 8 - 1));
+
+                if (duration <= 0) return; // guard against zero/negative duration
+
+                tempMidiBuilder.addNoteOn(startTime, trackIndex, channel, pitch, volume);
+                tempMidiBuilder.addNoteOff(startTime + duration - (forPlayback ? 1 : 0), trackIndex, channel, pitch);
+                notesAdded++;
+            });
+
+            for (const tempoMarker of tempoMarkers.value) {
+                if (tempoMarker.parentTrack.isMuted) continue;
+                const tempoStartTime = tempoMarker.left / 16 * 120;
                 const markerTime = startPosition / 16 * 120;
+                const tempoChangeTime = Math.max(tempoStartTime, markerTime) - markerTime;
+                tempMidiBuilder.addSetTempo(tempoChangeTime, tempoMarker.tempo);
+            }
 
-                const sortedNotes = [...notesInGrid.value].sort((a, b) => a.start - b.start);
+            if (notesAdded === 0) {
+                return null;
+            }
 
-                sortedNotes.forEach(note => {
-                    if (note.muted) return;
-                    if (note.left + note.width < startPosition) return; // simplified visibility check
+            tempMidiBuilder.flush();
 
-                    const containingTrack = note.track;
-                    const rawIndex = audibleTracks.indexOf(containingTrack);
-                    if (rawIndex === -1) return; // note's track is muted or unregistered — skip
-
-                    const trackIndex = rawIndex + 1;
-                    const channel = (rawIndex >= 9 ? rawIndex + 1 : rawIndex);
-                    const pitch = note.pitch;
-
-                    const noteStartTime = note.start / (960/4) * 120;
-                    const noteDuration = note.length / (960/4) * 120;
-                    const startTime = Math.max(noteStartTime, markerTime) - markerTime;
-                    const duration = Math.min(noteDuration, noteStartTime + noteDuration - markerTime);
-                    const volume = Math.max(0, Math.min(127, (note.volume + 1) * 8 - 1));
-
-                    if (duration <= 0) return; // guard against zero/negative duration
-
-                    tempMidiBuilder.addNoteOn(startTime, trackIndex, channel, pitch, volume);
-                    tempMidiBuilder.addNoteOff(startTime + duration - (forPlayback ? 1 : 0), trackIndex, channel, pitch);
-                    notesAdded++;
-                });
-
-                for (const tempoMarker of tempoMarkers.value) {
-                    if (tempoMarker.parentTrack.isMuted) continue;
-                    const tempoStartTime = tempoMarker.left / 16 * 120;
-                    const markerTime = startPosition / 16 * 120;
-                    const tempoChangeTime = Math.max(tempoStartTime, markerTime) - markerTime;
-                    tempMidiBuilder.addSetTempo(tempoChangeTime, tempoMarker.tempo);
-                }
-
-                if (notesAdded === 0) {
-                    return null;
-                }
-
-                tempMidiBuilder.flush();
-
-                midiBuilder.value = tempMidiBuilder;
+            midiBuilder.value = tempMidiBuilder;
 
 
-                const b = await (writeMIDIFile(midiBuilder.value));
-                return b;
+            const b = await (writeMIDIFile(midiBuilder.value));
+            return b;
         }
 
         const playSequence = async (fromClick = null) => {
@@ -1260,11 +1347,11 @@ export default {
             }
         };
 
-        const startNote = async (channel, note, octave) => {
+        const startNote = async (channel, note, octave, volume = currentNoteVolume.value) => {
             try {
                 context.value.resume();
                 await synth.value.isReady;
-                synth.value.noteOn(channel, note.index + 12 * (octave + 1), Math.max(0, Math.min(127, (currentNoteVolume.value + 1) * 8 - 1)), false);
+                synth.value.noteOn(channel, note.index + 12 * (octave + 1), Math.max(0, Math.min(127, (volume + 3) * 8 - 1)), false);
             } catch (error) {
                 console.error(error);
             }
@@ -1301,6 +1388,55 @@ export default {
                 showFailedNotification.value = false;
             }, timeout);
         };
+
+        const keyboardMode = ref(false);
+        const keyboardOctave = ref(4);
+        const midiSupported = typeof navigator !== 'undefined' && !!navigator.requestMIDIAccess;
+        const midiEnabled = ref(false);
+        const midiDevices = ref([]);
+        let midiConnection = null;
+        const liveRows = new Map();
+
+        const livePitchToNote = pitch => [{ index: pitch % 12 }, Math.floor(pitch / 12) - 1];
+
+        const live = createLiveInput({
+            startOctave: 4,
+            noteOn: (pitch, velocity) => {
+                const [note, octave] = livePitchToNote(pitch);
+                const volume = velocity == null ? currentNoteVolume.value : velocityToVolume(velocity);
+                startNote(0, note, octave, volume);
+                const color = selectedTrack.value ? selectedTrack.value.color : '#888888';
+                liveRows.set(pitch, color);
+                activePitches.value.set(pitch, hexToRgba(color, 0.5));
+                drawOverlay();
+            },
+            noteOff: (pitch) => {
+                const [note, octave] = livePitchToNote(pitch);
+                endNote(0, note, octave);
+                liveRows.delete(pitch);
+                activePitches.value.delete(pitch);
+                drawOverlay();
+            },
+            onOctaveChange: (o) => { keyboardOctave.value = o; }
+        });
+
+        const liveLabel = computed(() => {
+            const on = [];
+            if (keyboardMode.value) on.push(`Keys oct ${keyboardOctave.value - 2}`);
+            if (midiEnabled.value) on.push('MIDI');
+            return on.length ? `Live: ${on.join(' + ')}` : 'Live Play';
+        });
+
+        const closeMenus = () => {
+            document.querySelectorAll('details.menu[open]').forEach(d => d.removeAttribute('open'));
+            document.activeElement?.blur?.();
+        }
+
+        const onMenuOutsideClick = (event) => {
+            document.querySelectorAll('details.menu[open]').forEach(d => {
+                if (!d.contains(event.target)) d.removeAttribute('open');
+            });
+        }
 
         const mouseOverNote = (channel, note, octave) => {
             if (isMouseDown.value && draggingNotes.value.length === 0 && resizingNotes.value.length === 0) {
@@ -1454,7 +1590,7 @@ export default {
                 for (const { note, newLeft, newTop } of newPositions) {
 
                     note.left = newLeft;
-                    note.start = Math.round(note.left / (256) * (960*4));
+                    note.start = Math.round(note.left / (256) * (960 * 4));
                     note.end = Math.round(note.start + note.length);
                     note.top = newTop;
 
@@ -1564,7 +1700,7 @@ export default {
                 if (allInBounds) {
                     for (const { note, newWidth } of newWidths) {
                         note.width = newWidth;
-                        note.length = (960*4) * ((newWidth + 1) / 256);
+                        note.length = (960 * 4) * ((newWidth + 1) / 256);
                         note.end = note.start + note.length;
                         currentNoteLength.value = note.length;
                     };
@@ -1757,15 +1893,15 @@ export default {
                 const newNote = {
                     left: left,
                     top: top,
-                    width: 256 * (currentNoteLength.value/(960*4)) - 1,
+                    width: 256 * (currentNoteLength.value / (960 * 4)) - 1,
                     highlighted: false,
                     color: selectedTrack.value ? selectedTrack.value.color : 'hsla(212, 100%, 50%, 0.5)',
                     id: id,
                     name: noteName,
                     pitch: number * 12 % 12 + 12 * (Math.floor(number) + 1),
                     length: currentNoteLength.value,
-                    start: Math.round(left / (256) * (960*4)),
-                    end: Math.round(left / (256) * (960*4) + currentNoteLength.value),
+                    start: Math.round(left / (256) * (960 * 4)),
+                    end: Math.round(left / (256) * (960 * 4) + currentNoteLength.value),
                     volume: currentNoteVolume.value,
                     track: selectedTrack.value
                 };
@@ -1796,7 +1932,7 @@ export default {
                 } else if (event.button === 2) {
                     removeNote(existingNote, false);
                 }
-                
+
                 //console.log(existingNote.length, existingNote.left, existingNote.start, existingNote.end);
             }
         };
@@ -1857,14 +1993,14 @@ export default {
                             // Step 1: truncate blocking note to minimum of one 64th note
                             const minBlockingEnd = blocking.start + sixtyFourth;
                             const newBlockingEnd = Math.max(minBlockingEnd, note.start);
-                            
+
                             blocking.end = newBlockingEnd;
                             blocking.length = newBlockingEnd - blocking.start;
                             blocking.width = Math.max(3, blocking.length / (960 * 4) * 256 - 1);
 
                             // Step 2: check if incoming note needs to shift
                             const overlap = newBlockingEnd - note.start;
-                            
+
                             if (overlap <= 0) {
                                 // No shift needed — truncation was enough
                                 earliest.notes.push(note);
@@ -2331,8 +2467,8 @@ export default {
 
                             const ticksPerBeat = parsedMIDI.timeDivision;
                             const fileDuration = parsedMIDI.duration;
-                            const fileTempo = (parsedMIDI.tempoChanges.length > 1 
-                                ? parsedMIDI.tempoChanges.at(-2) 
+                            const fileTempo = (parsedMIDI.tempoChanges.length > 1
+                                ? parsedMIDI.tempoChanges.at(-2)
                                 : parsedMIDI.tempoChanges.at(0))?.tempo ?? 120;
 
                             const firstAddedTrackIndex = tracks.value.length;
@@ -2529,7 +2665,7 @@ export default {
 
         async function exportMidi() {
             const b = await getMidiBlob("MySong", 0);
-            const blob = new Blob([b.buffer], {type: "audio/mid"});
+            const blob = new Blob([b.buffer], { type: "audio/mid" });
             const url = URL.createObjectURL(blob);
             const a = document.createElement("a");
             a.href = url;
@@ -2663,7 +2799,16 @@ export default {
             redo,
             canUndo,
             canRedo,
-            onGridMouseUp
+            onGridMouseUp,
+            keyboardMode,
+            keyboardOctave,
+            midiSupported,
+            midiEnabled,
+            midiDevices,
+            toggleKeyboardMode,
+            enableMidi,
+            liveLabel,
+            closeMenus
         };
     }
 };
@@ -3005,11 +3150,85 @@ export default {
 .controls {
     display: flex;
     align-items: center;
+    flex-wrap: wrap;
+    gap: 6px 14px;
+    padding: 4px 330px 4px 8px;
+}
+
+.controls button,
+.controls label {
+    white-space: nowrap;
 }
 
 .instrument-selector,
 .tempo-selector {
-    margin-right: 15px;
+    margin-right: 0;
+}
+
+.split-group {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.menu {
+    position: relative;
+}
+
+.menu>summary {
+    list-style: none;
+    cursor: pointer;
+    user-select: none;
+    padding: 4px 10px;
+    border: 1px solid #999;
+    border-radius: 4px;
+    background: #fff
+}
+
+.menu>summary::-webkit-details-marker {
+    display: none;
+}
+
+.menu>summary::after {
+    content: ' \25BE';
+}
+
+.menu[open]>summary {
+    background: #e6e6e6;
+}
+
+.menu>summary.menu-on {
+    background: #0078d4;
+    border-color: #0078d4;
+    color: #fff;
+}
+
+.menu-items {
+    position: absolute;
+    top: 100%;
+    left: 0;
+    margin-top: 4px;
+    z-index: 1001;
+    min-width: 240px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 8px;
+    background: #fff;
+    border: 1px solid #ccc;
+    border-radius: 6px;
+    box-shadow: 0 4px 10px rgba(0, 0, 0, 0.25);
+}
+
+.menu-items button {
+    text-align: left;
+}
+
+.menu-note {
+    font-size: 12px;
+    color: #555;
+    max-width: 260px;
+    white-space: normal;
 }
 
 .selection-rect {

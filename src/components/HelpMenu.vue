@@ -13,9 +13,20 @@
           <button class="close-button" @click="closeHelp">X</button>
           <div class="help-content" @click.stop>
             <h1>Help</h1>
-            <p class="credits">MOS v1.4</p>
+            <p class="credits">MOS v1.5</p>
 
             <h3>Changelog</h3>
+            <h4>v1.5 (11/30/2026)</h4>
+            <ul>
+              <li>Reorganized UI</li>
+              <ul>
+                <li>Put "Import MML From Clipboard" into the "File" dropdown.</li>
+                <li>Put "Import MIDI" into the "File" dropdown.</li>
+                <li>Put "Export MIDI (WIP)" into the "File" dropdown.</li>
+                <li>Shortened the text of some UI elements.</li>
+              </ul>
+              <li>Added Live Play dropdown and options to allow for playing the selected instrument with either the computer keyboard or a MIDI device.</li>
+            </ul>
             <h4>v1.4 (11/21/2026)</h4>
             <ul>
               <li>Added undo/redo.</li>
@@ -26,6 +37,8 @@
               <li>Fixed rounding for unusual note lengths in exported MML.</li>
               <li>Fixed the melody limit for rank F* in Jabchiel export (it was 553, now 533).</li>
             </ul>
+
+            <hr>
 
             <h3>Navigating the Grid</h3>
             <ul>
@@ -128,7 +141,7 @@
 
             <h3>Track Splitting</h3>
             <ul>
-              <li>With a track selected, click the "Auto-Split Track" button. This will separate the track into three monophonic tracks.</li>
+              <li>With a track selected, click the "Auto-Split" button. This will separate the track into three monophonic tracks.</li>
               <li>A track is split from left to right, then top to bottom, preserving either high or low notes based on the adjacent check box. This can sometimes lead to weird splits.</li>
               <li>The purpose of this feature is so that you can compose parts of your piece in a single track, then
                 split them up into a monophonic 3 track format if you need to.</li>
@@ -158,7 +171,7 @@
 
             <h3>Importing MML</h3>
             <ul>
-              <li>Clicking on the "Import MML From Clipboard" button will attempt to copy whatever is in your clipboard
+              <li>Clicking on the "File" dropdown, then the "Import MML From Clipboard" button will attempt to copy whatever is in your clipboard
                 into new sequencer tracks.</li>
               <li>Available import types are MMLs that start with `MML@` and end with a semicolon (;), or MMLs taken
                 straight from Mabinogi score scrolls.</li>
@@ -170,13 +183,13 @@
 
             <h3>Exporting MIDI</h3>
             <ul>
-              <li>Clicking on the "Export MIDI" button will download "MySong.mid" directly.</li>
+              <li>Clicking on the "File" dropdown, then the "Export MIDI" button will download "MySong.mid" directly.</li>
               <li>Only audible tracks will be exported.</li>
             </ul>
 
             <h3>Importing MIDI</h3>
             <ul>
-              <li>Clicking on the "Import MIDI" button will open your computer's file browser.</li>
+              <li>Clicking on the "File" dropdown, then the "Import MIDI" button will open your computer's file browser.</li>
               <li>From there, you can select a standard MIDI file and it will be imported. Most MIDI files should work.
               </li>
               <li>Each MIDI track will be given its own track, regardless of polyphony.</li>
@@ -211,6 +224,19 @@
               <li>Right-clicking a tempo marker will move the tempo marker to the currently selected track.</li>
             </ul>
 
+            <h3>Playing Live</h3>
+            <ul>
+              <li>Open the <strong>Live Play</strong> menu and check <strong>Computer keyboard piano</strong> to play
+                notes with your computer keyboard. The bottom row (<strong>Z X C V B N M</strong>) plays white keys and
+                the row above (<strong>S D G H J</strong>) plays the black keys. <strong>Q W E R T Y U</strong> and the
+                number row are the next octave up.</li>
+              <li>Tap <strong>Shift</strong> to move up an octave, or tap <strong>Ctrl</strong> to move down one.
+                The current octave is shown on the Live Play button.</li>
+              <li>Space, Delete, Ctrl+Z and other shortcuts still work while the keyboard piano is on.</li>
+              <li>Choose <strong>Enable MIDI input</strong> in the same menu to play with a MIDI keyboard. Your browser
+                will ask for permission.</li>
+            </ul>
+
             <h3>Misc</h3>
             <ul>
               <li>Click and hold on the piano keys to play them. <br><em>(Note: some instruments can only play certain
@@ -230,6 +256,7 @@
               <li>Improved note rendering speed.</li>
               <li>Additional playback buttons.</li>
               <li>Cleaner, more coherent UI.</li>
+              <li>Maybe recording playing into sequencer?</li>
             </ul>
 
             <p class="credits">Credits: Made by Daderic</p>
