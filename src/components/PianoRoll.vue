@@ -229,6 +229,7 @@ export default {
         let currentNoteVolume = ref(8);
         const gridWidth = ref(256 / 16); // This makes the base size an x-th note
         const gridHeight = 24;
+        const volumeStripHeight = gridHeight / 3;
         const notesInGrid = ref([]);
         const draggingNotes = ref([]);
         const resizingNotes = ref([]);
@@ -546,17 +547,27 @@ export default {
                 ctx.strokeRect(x, y, noteWidth, h);
 
                 // Volume handle (semi-circle)
-                const semiCircleRadius = Math.max(0, Math.min(6, noteWidth / 4));
-                const centerX = x + noteWidth / 2;
-                const centerY = y + h + semiCircleRadius * 0.35 - 1;
-                ctx.beginPath();
-                ctx.arc(centerX, centerY, semiCircleRadius, Math.PI, 0, false);
-                ctx.fillStyle = 'rgba(0, 0, 0, 0.2)';
-                ctx.fill();
+                // const semiCircleRadius = Math.max(0, Math.min(6, noteWidth / 4));
+                // const centerX = x + noteWidth / 2;
+                // const centerY = y + h + semiCircleRadius * 0.35 - 1;
+                // ctx.beginPath();
+                // ctx.arc(centerX, centerY, semiCircleRadius, Math.PI, 0, false);
+                // ctx.fillStyle = 'rgba(0, 0, 0, 0.2)';
+                // ctx.fill();
+
+                // Volume level that fills the note from bottom up
+                const levelHeight = h * (note.volume / 15);
+                ctx.fillStyle = 'rgba(0, 0, 0, 0.12)';
+                ctx.fillRect(x, y + h - levelHeight, noteWidth, levelHeight);
+
+                // Volume handle (currently bottom third of a note)
+                ctx.fillStyle = 'rgba(0, 0, 0, 0.22)';
+                ctx.fillRect(x, y + h - volumeStripHeight, noteWidth, volumeStripHeight);
 
                 // Resize handle
                 const barWidth = Math.min(10, noteWidth * 0.4);
-                ctx.fillRect(x + noteWidth - barWidth, y, barWidth, h);
+                ctx.fillStyle = 'rgba(0, 0, 0, 0.2)';
+                ctx.fillRect(x + noteWidth - barWidth, y, barWidth, h - volumeStripHeight);
 
                 // Text
                 ctx.font = '11px sans-serif';
@@ -1844,7 +1855,14 @@ export default {
                 }
             });
 
-        };
+        }
+
+        function noteZoneAt(note, x, y) {
+            if (y >= note.top + gridHeight - volumeStripHeight) return 'volume';
+            const resizeWidth = Math.min(10, (note.width + 1) * 0.4) / zoomScalar.value;
+            if (x >= note.left + note.width - resizeWidth) return 'resize';
+            return 'drag';
+        }
 
         function selectNote(note) {
             if (!selectedNotes.value.includes(note) && !note.muted) {
@@ -1912,16 +1930,13 @@ export default {
                 // Here, we have identified that we clicked on an existing note.
                 // console.log(existingNote);
                 if (event.button === 0) {
-                    const resizeHandleWidth = Math.min(10, (existingNote.width + 1) * 0.4) / zoomScalar.value;
-                    const volumeHandleCenter = { x: existingNote.left + (existingNote.width + 1) / 2, y: existingNote.top + gridHeight };
-                    const squaredDistToCenter = ((volumeHandleCenter.x - x) * zoomScalar.value) ** 2 + (volumeHandleCenter.y - y) ** 2;
-                    const radius = Math.min(6, ((existingNote.width + 1) / 4) * zoomScalar.value);
-                    if (x >= existingNote.left + existingNote.width - resizeHandleWidth && x <= existingNote.left + existingNote.width + 1) {
+                    const zone = noteZoneAt(existingNote, x, y);
+                    if (zone === 'resize') {
                         startResize(existingNote, event);
                         selectedTrackIndex.value = tracks.value.indexOf(existingNote.track);
                         currentNoteLength.value = existingNote.length;
                         currentNoteVolume.value = existingNote.volume;
-                    } else if (squaredDistToCenter <= radius * radius) {
+                    } else if (zone === 'volume') {
                         startVolumeChange(existingNote, event);
                         selectedTrackIndex.value = tracks.value.indexOf(existingNote.track);
                         currentNoteLength.value = existingNote.length;
@@ -1948,7 +1963,7 @@ export default {
 
             const notesList = [...selectedTrack.value.notes].sort((a, b) =>
                 a.start === b.start
-                    ? preserveHighNotes.value ? b.top - a.top : a.top - b.top
+                    ? (preserveHighNotes.value ? b.top - a.top : a.top - b.top)
                     : a.start - b.start
             );
 
@@ -1961,6 +1976,7 @@ export default {
             for (const note of notesList) {
                 let placed = false;
 
+                // places notes into tracks if there are no overlapping notes within that track
                 for (const trackWrapper of trackWrappers) {
                     const lastNote = trackWrapper.notes[trackWrapper.notes.length - 1];
                     if (!lastNote || lastNote.end <= note.start) {
@@ -1971,6 +1987,7 @@ export default {
                 }
 
                 if (!placed) {
+                    // make a new track and put the note in there if we are allowed to make new tracks
                     if (trackWrappers.length < maxTracks) {
                         trackWrappers.push({
                             notes: [note],
@@ -1981,7 +1998,7 @@ export default {
                             },
                             index: trackWrappers.length
                         });
-                    } else {
+                    } else { // otherwise, we try to shorten notes or slide them around to make room for our extra note. If we have to shift notes too far, we just delete them instead.
                         const sixtyFourth = (960 * 4) / 64;
 
                         const earliest = trackWrappers.reduce((best, tw) =>

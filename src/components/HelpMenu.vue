@@ -83,7 +83,7 @@
               <li>The current note volume can be seen at the top of the screen.</li>
               <li>A note's volume is indicated by the opacity of the note, as well as the number next to the note's
                 name.</li>
-              <li>To change a note's volume, left click and hold on the half-circle at the bottom center of the note.
+              <li>To change a note's volume, left click and hold on the handle at the bottom third of the note.
                 Then, drag your mouse up and down. Dragging up will increase the note's volume, and dragging down will
                 decrease it.</li>
               <li>Notes start with a default volume of 8.</li>
