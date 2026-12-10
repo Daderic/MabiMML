@@ -13,9 +13,13 @@
           <button class="close-button" @click="closeHelp">X</button>
           <div class="help-content" @click.stop>
             <h1>Help</h1>
-            <p class="credits">MOS v1.5</p>
+            <p class="credits">MOS v1.5.1</p>
 
             <h3>Changelog</h3>
+            <h4>v1.5.1 (12/9/2026)</h4>
+            <ul>
+              <li>Modified the volume handle of notes to be easier to grab.</li>
+            </ul>
             <h4>v1.5 (11/30/2026)</h4>
             <ul>
               <li>Reorganized UI</li>
